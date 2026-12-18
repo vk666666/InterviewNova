@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="420" viewBox="0 0 1280 420" role="img" aria-labelledby="title desc">
+  <title id="title">InterviewNova · 智能面试平台</title>
+  <desc id="desc">深蓝色星轨封面，围绕练习、复盘和成长，展示 Agent、RAG 与语音面试三个能力。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#0b122b"/>
+      <stop offset="0.55" stop-color="#101d40"/>
+      <stop offset="1" stop-color="#172c54"/>
+    </linearGradient>
+    <radialGradient id="halo">
+      <stop stop-color="#6478ff" stop-opacity="0.32"/>
+      <stop offset="1" stop-color="#6478ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="orbit" x1="0" y1="0" x2="1" y2="1">
+      <stop stop-color="#6ee7ed"/>
+      <stop offset="1" stop-color="#8592ff"/>
+    </linearGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M40 0H0V40" fill="none" stroke="#b6caff" stroke-opacity="0.045"/>
+    </pattern>
+  </defs>
+  <rect width="1280" height="420" rx="24" fill="url(#bg)"/>
+  <rect width="1280" height="420" rx="24" fill="url(#grid)"/>
+  <circle cx="1020" cy="210" r="286" fill="url(#halo)"/>
+  <g fill="#c8d9ff">
+    <circle cx="758" cy="54" r="2" opacity="0.7"/>
+    <circle cx="1208" cy="68" r="2.5" opacity="0.7"/>
+    <circle cx="795" cy="340" r="2" opacity="0.6"/>
+    <circle cx="1163" cy="347" r="1.5" opacity="0.8"/>
+    <circle cx="686" cy="156" r="1.5" opacity="0.3"/>
+    <circle cx="903" cy="38" r="1.5" opacity="0.5"/>
+    <circle cx="1241" cy="241" r="1.5" opacity="0.5"/>
+  </g>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', sans-serif">
+    <rect x="60" y="48" width="236" height="30" rx="15" fill="#7b90ff" fill-opacity="0.12" stroke="#8194ff" stroke-opacity="0.28"/>
+    <circle cx="78" cy="63" r="3.5" fill="#70e4dd"/>
+    <text x="92" y="68" fill="#bbcaff" font-size="12" font-weight="600" letter-spacing="2">AI INTERVIEW WORKSPACE</text>
+    <text x="56" y="174" fill="#f5f8ff" font-size="76" font-weight="750" letter-spacing="-3">Interview<tspan fill="#8ba4ff">Nova</tspan></text>
+    <text x="60" y="226" fill="#d7e2ff" font-size="26" font-weight="500" letter-spacing="3">让每一次练习，都成为下一次进步。</text>
+    <text x="60" y="269" fill="#91a7cf" font-size="17" letter-spacing="1">简历分析 / 模拟面试 / 知识检索 / Agent 复盘</text>
+    <path d="M60 324H630" stroke="#7289b8" stroke-opacity="0.25"/>
+    <text x="60" y="364" fill="#8fa6cf" font-size="12" font-weight="600" letter-spacing="3">PREPARE</text>
+    <circle cx="174" cy="359" r="2" fill="#56739b"/>
+    <text x="196" y="364" fill="#8fa6cf" font-size="12" font-weight="600" letter-spacing="3">PRACTICE</text>
+    <circle cx="320" cy="359" r="2" fill="#56739b"/>
+    <text x="342" y="364" fill="#8fa6cf" font-size="12" font-weight="600" letter-spacing="3">REFLECT</text>
+    <circle cx="455" cy="359" r="2" fill="#56739b"/>
+    <text x="477" y="364" fill="#8fa6cf" font-size="12" font-weight="600" letter-spacing="3">GROW</text>
+  </g>
+  <g transform="translate(1010 210)">
+    <circle r="158" fill="none" stroke="#7e99d9" stroke-opacity="0.17"/>
+    <circle r="118" fill="none" stroke="#7e99d9" stroke-opacity="0.16" stroke-dasharray="3 8"/>
+    <ellipse rx="195" ry="70" transform="rotate(-30)" fill="none" stroke="url(#orbit)" stroke-opacity="0.55" stroke-width="1.5"/>
+    <ellipse rx="195" ry="70" transform="rotate(38)" fill="none" stroke="url(#orbit)" stroke-opacity="0.24"/>
+    <circle r="65" fill="#162b51" stroke="#6984d1" stroke-opacity="0.65"/>
+    <circle r="51" fill="#1b335c" stroke="#8fbdff" stroke-opacity="0.15"/>
+    <path d="M0-36 9-10 36 0 9 10 0 36-9 10-36 0-9-10Z" fill="url(#orbit)"/>
+    <circle cx="137" cy="-79" r="5" fill="#83e8e7"/>
+    <circle cx="-109" cy="114" r="4" fill="#a1aaff"/>
+  </g>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="13" font-weight="600" letter-spacing="1">
+    <rect x="833" y="70" width="110" height="36" rx="18" fill="#182b4d" stroke="#4e6f9f"/>
+    <text x="888" y="93" fill="#a9e8ef" text-anchor="middle">AGENT</text>
+    <rect x="1105" y="181" width="91" height="36" rx="18" fill="#182b4d" stroke="#4e6f9f"/>
+    <text x="1150" y="204" fill="#b9c6ff" text-anchor="middle">RAG</text>
+    <rect x="858" y="313" width="110" height="36" rx="18" fill="#182b4d" stroke="#4e6f9f"/>
+    <text x="913" y="336" fill="#a9e8ef" text-anchor="middle">VOICE</text>
+  </g>
+</svg>

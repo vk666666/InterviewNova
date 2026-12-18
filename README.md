@@ -1,50 +1,116 @@
-# InterviewNova · 智能面试平台
+<div align="center">
 
-基于 Java、Spring AI 和 React 的面试练习平台，覆盖简历分析、智能出题、文字／语音面试、知识库问答、统一评估和面试复盘。
+<img src="assets/readme/cover.svg" alt="InterviewNova · 智能面试平台" width="100%" />
 
-## 功能
+<br />
 
-| 模块 | 功能 |
+**从简历到面试，从反馈到下一步。**
+
+基于 Java、Spring AI 与 React，串联简历分析、模拟面试、知识检索和 Agent 复盘。
+
+<img src="assets/readme/stack.svg" alt="Java 25 · Spring Boot 4.1 · Spring AI 2.0 · React 18 · AGPL-3.0" width="660" />
+
+<br />
+<br />
+
+[核心能力](#核心能力) · [系统设计](#系统设计) · [快速启动](#快速启动) · [评测数据](#评测数据) · [开发指南](#开发指南)
+
+</div>
+
+<br />
+
+## 核心能力
+
+围绕一次完整的面试准备，把练习、反馈和复习连接起来。
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<h3>📄 简历分析</h3>
+解析 PDF、Word 和 TXT，异步生成分析结果，查看历史记录并导出报告。
+<br /><br />
+<sub>Apache Tika · Redis Stream · 报告导出</sub>
+</td>
+<td width="50%" valign="top">
+<h3>💬 模拟面试</h3>
+围绕 Skill、JD 或知识库生成题目，记录作答与追问，完成后统一评分。
+<br /><br />
+<sub>智能出题 · 多轮对话 · 异步评估</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<h3>🎙️ 实时语音</h3>
+打通音频输入、实时转写、流式回答与语音合成，支持字幕和暂停恢复。
+<br /><br />
+<sub>WebSocket · ASR · 流式 LLM · TTS</sub>
+</td>
+<td width="50%" valign="top">
+<h3>🧭 Agent 面试复盘</h3>
+读取评分报告、调用知识检索工具，生成学习计划，保留执行步骤与历史结果。
+<br /><br />
+<sub>Agent Loop · Tool Calling · 执行预算</sub>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<h3>📚 可溯源知识问答</h3>
+融合中文词法与向量检索，结合 Query 改写、来源引用和拒答识别。
+<br /><br />
+<sub>pgvector · 中文 bigram · RRF · 可选 Rerank</sub>
+</td>
+<td width="50%" valign="top">
+<h3>🔭 调用追踪与用量</h3>
+关联模型调用、工具步骤与 Token 用量，通过 Jaeger 查看执行链路。
+<br /><br />
+<sub>OpenTelemetry · OTLP · 用量计量 · 每日软配额</sub>
+</td>
+</tr>
+</table>
+
+> **练习之后，留下可复用的材料。** 学习计划支持 Markdown 导出；普通、知识库和语音面试报告支持 Markdown 导出，面试报告另提供 PDF 导出。
+
+## 系统设计
+
+<img src="assets/readme/architecture.svg" alt="系统架构：React 经 Nginx 访问 Spring Boot；业务模块包括模拟面试、复盘 Agent、RAG 和实时语音；底层使用 PostgreSQL、pgvector、Redis Stream、RustFS/S3，以及 OpenTelemetry/Jaeger。" width="100%" />
+
+| 层次 | 技术选型 |
 | --- | --- |
-| 简历分析 | PDF／Word／TXT 解析，异步分析，状态查询，报告导出 |
-| 模拟面试 | Skill／JD 出题、追问、作答记录、异步评分、知识库专项面试 |
-| 实时语音 | WebSocket 音频、实时 ASR、流式 LLM、句子级并发 TTS、暂停恢复 |
-| 面试复盘 | Agent Loop 编排报告读取和知识检索，生成学习计划；轮次、总超时及 Token 预算约束 |
-| RAG | 文档分块与向量化、Query 改写、中文 bigram 词法检索、向量检索、RRF 融合、来源引用与可选 Rerank |
-| 用量与配额 | 聊天／流式／Embedding 计量、今日／近七天用量、用户每日软配额、可配置模型价格 |
-| 可观测性 | Micrometer Observation → OpenTelemetry → OTLP → Jaeger，关联模型、工具和用量记录 |
-| 结果导出 | 面试报告支持 PDF／Markdown，学习计划支持 Markdown；语音报告支持 Markdown |
-| 评测门禁 | 固定拒答回归、评测资产哈希校验、受控比较、执行检查、每周／手动真实评测工作流 |
+| **应用后端** | Java 25 · Spring Boot 4.1 · Spring AI 2.0 · 虚拟线程 · Gradle |
+| **交互前端** | React 18 · TypeScript · Vite · TailwindCSS 4 · pnpm |
+| **检索与数据** | PostgreSQL 16 · pgvector（1024 维 / COSINE）· Redis 7 · Redisson |
+| **任务与通信** | Redis Stream · WebSocket · SSE |
+| **文件与导出** | Apache Tika · RustFS / S3 · MapStruct · iText 8 |
+| **观测与部署** | Micrometer Observation · OpenTelemetry · Jaeger · Docker Compose · Nginx |
 
-## 技术栈
+<details>
+<summary><strong>展开：工程实现要点</strong></summary>
 
-| 层次 | 技术 |
-| --- | --- |
-| 后端 | Java 25、Spring Boot 4.1、Spring AI 2.0、Gradle Wrapper、虚拟线程 |
-| 前端 | React 18、TypeScript、Vite、TailwindCSS、pnpm |
-| 数据与异步 | PostgreSQL 16、pgvector（1024 维、COSINE）、Redis 7、Redisson、Redis Stream |
-| 文件与导出 | Apache Tika、RustFS／S3、MapStruct、iText 8 |
-| 通信与观测 | WebSocket、SSE、Micrometer、OpenTelemetry、Jaeger |
-| 部署 | Docker Compose、Nginx |
+- **有界 Agent 执行**：显式工具循环，限制轮次、总超时与 Token 预算；持久化 run / step，记录耗时和失败状态。
+- **混合检索**：中文 bigram 词法召回与向量召回通过 RRF 融合；Rerank 可选，失败时回退。
+- **异步任务**：基于 Redis Stream 模板执行简历分析、文档向量化等任务，支持任务状态与故障恢复。
+- **统一计量**：覆盖普通聊天、流式聊天和 Embedding，提供今日与近七天用量以及用户每日软配额。
+- **端到端观测**：Micrometer Observation → OpenTelemetry → OTLP → Jaeger，传递异步上下文并关联用量记录。
+- **评测门禁**：固定拒答回归、评测资产哈希校验、受控比较和真实评测工作流；前置条件不足时明确跳过。
 
-```mermaid
-flowchart LR
-  Browser[React / Nginx] --> API[Spring Boot API]
-  API --> Services[面试 / 复盘 Agent / RAG]
-  Services --> Models[自行配置的聊天与 Embedding 服务]
-  Services --> PG[(PostgreSQL / pgvector)]
-  Services --> Redis[Redis Stream / 异步任务]
-  Services --> Storage[RustFS / S3]
-  Services --> Tracing[OpenTelemetry / Jaeger]
-```
+未配置模型单价时费用显示为未知。每日配额在调用前检查，单次或并发调用可能越过软上限。
+
+</details>
 
 ## 快速启动
 
-推荐使用 Docker Desktop / Docker Engine 和 Compose v2。完整 Docker 部署会在镜像内构建前后端，本机不需要单独安装 Java 和 Node.js。
+安装并打开 **Docker Desktop**，在项目根目录执行。完整部署会在镜像内构建前后端，本机无需单独安装 Java 和 Node.js。
 
-### 1. 准备环境变量
+### 1. 准备配置
 
-在项目根目录执行，已有 `.env` 时保留原文件：
+macOS / Linux，已有 `.env` 会保留：
+
+```bash
+test -f .env || cp .env.example .env
+```
+
+<details>
+<summary>Windows PowerShell</summary>
 
 ```powershell
 if (-not (Test-Path -LiteralPath .env)) {
@@ -52,24 +118,18 @@ if (-not (Test-Path -LiteralPath .env)) {
 }
 ```
 
-macOS / Linux：
+</details>
 
-```bash
-test -f .env || cp .env.example .env
-```
+编辑 `.env`，替换模板中的密钥与模型配置：
 
-编辑 `.env`，至少配置以下内容：
-
-| 配置 | 用途 |
+| 配置 | 说明 |
 | --- | --- |
-| `APP_AI_CONFIG_ENCRYPTION_KEY` | 随机长密钥，用于加密数据库中的 Provider Key；已有实例保持不变 |
+| `APP_AI_CONFIG_ENCRYPTION_KEY` | 随机长密钥，加密数据库中的 Provider Key；已有实例保持原值 |
 | `APP_AUTH_TOKEN_SECRET` | 独立的随机登录签名密钥 |
 | `RUSTFS_RPC_SECRET` | 64 位随机十六进制 RPC 密钥 |
-| 模型 API Key | 根据选择的服务填写 `AI_BAILIAN_API_KEY` 或相应 Provider Key |
+| 模型 API Key | 按服务填写 `AI_BAILIAN_API_KEY` 或相应 Provider Key |
 
-聊天、Embedding 和语音可以使用不同服务。仅配置聊天 Key 不代表知识库和语音服务也可用。详细配置、Windows 随机密钥生成方法和本机开发步骤见 [本地启动指南](README.local.md)。
-
-模型地址和凭据由使用者自行配置。仓库不提供真实 API Key，也不依赖任何公司内部模型服务。
+聊天、Embedding 和语音可以使用不同服务，需要分别配置。模型地址与凭据由使用者自行提供。完整配置见 [本地启动指南](README.local.md)。
 
 ### 2. 构建并启动
 
@@ -79,64 +139,85 @@ docker compose -f docker-compose.yml up -d --build
 docker compose -f docker-compose.yml ps
 ```
 
-后端启动时自动执行 Flyway 迁移并检查、创建存储桶。首次构建需要联网，可能耗时几分钟。
+首次构建需要联网下载依赖。后端启动时自动执行 Flyway 迁移，并检查、创建存储桶。
 
-| 服务 | 地址 |
+| 入口 | 地址 |
 | --- | --- |
-| 网页入口 | <http://localhost> |
-| 后端健康检查 | <http://localhost:8080/actuator/health> |
-| Swagger | <http://localhost:8080/swagger-ui/index.html> |
+| **网页应用** | <http://localhost> |
+| 健康检查 | <http://localhost:8080/actuator/health> |
+| API 文档 | <http://localhost:8080/swagger-ui/index.html> |
 | RustFS 控制台 | <http://localhost:9001> |
 
-首次注册自己的账号后登录，在「设置」中确认默认聊天服务。使用知识库前，需要配置支持 **1024 维**的 Embedding Provider，并设为默认向量服务。
+### 3. 开始第一次练习
 
-已有实例的 Provider 配置保存在数据库中，修改 `.env` 不会自动覆盖已保存的模型和凭据，请在设置页维护。
+1. 注册自己的账号，登录后进入「设置」，确认默认聊天 Provider。
+2. 上传简历或填写 Skill / JD，创建一次模拟面试。
+3. 完成作答并等待评分，查看报告，生成学习计划并导出 Markdown。
 
-### 3. 开启链路追踪（可选）
+使用知识库前，配置支持 **1024 维**的 Embedding Provider，并设为默认向量服务。已有 Provider 保存在数据库中，修改 `.env` 不会覆盖已保存配置，请在设置页维护。
+
+<details>
+<summary><strong>可选：开启 OpenTelemetry / Jaeger 链路追踪</strong></summary>
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.tracing.yml --profile tracing up -d --build app frontend jaeger
 ```
 
-打开 <http://localhost:16686>。进行一次知识库问答或面试复盘后，在 Jaeger 中选择 `ai-interview-platform` 查看调用链。默认启动方式不导出 trace，追踪配置覆盖文件会将采样率设为 1.0。
+打开 <http://localhost:16686>，完成一次知识库问答或面试复盘，在 Jaeger 中选择 `ai-interview-platform` 查看调用链。
 
-### 4. 查看日志与停止
+默认启动方式不导出 trace；上述追踪配置会将采样率设为 `1.0`。
+
+</details>
+
+<details>
+<summary><strong>日常操作：查看日志与停止服务</strong></summary>
 
 ```bash
 docker compose -f docker-compose.yml logs --tail 100 -f app
 docker compose -f docker-compose.yml --profile tracing stop
 ```
 
-数据保存在命名卷中，日常启停不要使用会删除数据卷的命令。示例默认凭据用于本地开发，部署到公网前应配置自己的凭据和访问控制。
+数据保存在命名卷中，日常启停请保留数据卷。示例默认凭据用于本地开发，部署到公网前需设置自己的凭据和访问控制。
 
-## 复盘与导出
+</details>
 
-完成面试并等待评分后，可以在详情中「生成学习计划」，或进入「面试复盘」选择已有评分报告。
+## 评测数据
 
-- Agent 调用报告与知识检索工具，保存每个模型／工具步骤、耗时和错误状态。
-- 学习计划正文下方的「导出 MD」下载当前选中的成功历史计划，保留表格和代码块。
-- 面试报告底部的「导出 MD」包含评分、建议、逐题问答、参考答案及要点，覆盖普通、知识库和语音面试。
-- 生成中、失败或空白计划，以及未评估的面试报告，不提供结果导出。
+在固定的 **40 样本开发集**上，关闭 Query 改写和生成，仅变更混合检索开关，得到以下检索对照：
 
-## 开发集检索结果
+| 指标 | 纯向量检索 | 混合检索 | 变化 |
+| --- | ---: | ---: | ---: |
+| **Hit@K** | 78.125% | **90.625%** | +12.5 个百分点 |
+| **EvidenceRecall@K** | 0.750 | **0.875** | +0.125 |
+| **MRR** | 0.5661 | **0.6696** | 约 +18.3% |
 
-在固定的 40 样本开发集上，关闭改写和生成，仅变更混合检索开关，得到以下受控对照：
+这是开发集单轮观察，不代表独立留出集质量或生产性能。当前默认开启混合检索，Rerank 保持关闭。[查看机器可读结果](evaluation/retrieval-results.json)。
 
-| 指标 | 纯向量检索 | 混合检索 |
-| --- | ---: | ---: |
-| Hit@K | 78.125% | 90.625% |
-| EvidenceRecall@K | 0.750 | 0.875 |
-| MRR | 0.5661 | 0.6696 |
+<details>
+<summary><strong>评测范围与公开基线说明</strong></summary>
 
-该结果对应开发集单轮观察，不代表独立留出集质量或生产性能。[机器可读结果摘要](evaluation/retrieval-results.json)保留了原观测数字。根据检索收益，当前默认开启混合检索，Rerank 保持关闭。
+发布版基线已移除服务部署元数据，标记为 `REDACTED_REFERENCE`。它支持评测资源完整性检查，不能用于受控比较、配置 Provider 或证明发布质量通过。
 
-发布版评测报告已移除服务部署元数据，并明确标记为 `REDACTED_REFERENCE`。它可用于评测资源完整性检查，不能用于受控比较、配置 Provider 或证明发布质量通过。人工标签与独立 holdout 仍待完成。详情及重新生成公开基线的要求见 [评测说明](evaluation/README.md)。
+人工标签与独立 holdout 仍待完成。真实评测需使用自己的模型配置重新生成完整的公开基线，具体步骤见 [评测说明](evaluation/README.md)。
 
-未配置实际模型单价时，费用为未知；配额采用调用前检查的软上限，单次或并发请求可能越过上限。
+</details>
 
-## 构建与验证
+## 开发指南
 
-本机开发需要 JDK 25、Node.js 24、pnpm 10.26.2。Gradle Wrapper 已包含在项目中。
+本机开发需要 **JDK 25、Node.js 24、pnpm 10.26.2**。Gradle Wrapper 已随项目提供。
+
+macOS / Linux：
+
+```bash
+chmod +x gradlew
+./gradlew :app:compileJava
+cd frontend
+pnpm install --frozen-lockfile
+pnpm run build
+```
+
+<details>
+<summary>Windows PowerShell</summary>
 
 ```powershell
 .\gradlew.bat :app:compileJava
@@ -145,37 +226,55 @@ pnpm install --frozen-lockfile
 pnpm run build
 ```
 
-后端测试使用 JUnit、Mockito、AssertJ，前端交互回归使用 Playwright。运行后端完整测试前请按 [本地指南](README.local.md) 配置隔离 Redis；真实 RAG 评测还需要独立 PostgreSQL 与模型凭据。
+</details>
 
-发布辅助工具仅使用 Python 3.10+ 标准库：
+后端使用 JUnit 5、Mockito、AssertJ，前端交互回归使用 Playwright。完整后端测试需按 [本地指南](README.local.md) 配置隔离 Redis；真实 RAG 评测还需要独立 PostgreSQL 与模型凭据。
 
-```bash
-python -m unittest discover -s scripts -p "test_*.py"
-python scripts/prepare_publication.py
-```
+CI 支持 `main` 和 `master`，包含发布检查、后端测试、前端测试 / 构建及 RAG 离线门禁。每周真实评测需配置公开基线与 GitHub Secrets；缺少前置条件时明确跳过。
 
-CI 支持 `main` 和 `master`，包含发布文件检查、后端测试、前端测试／构建及 RAG 离线门禁。每周真实评测需要使用者重新生成完整的公开基线并配置 GitHub Secrets；缺少前置条件时会明确跳过，不会伪装成真实评测通过。
-
-## 项目结构
+<details>
+<summary><strong>项目目录</strong></summary>
 
 ```text
 app/src/main/java/interview/guide/
-  common/                 模型调用、计量、限流、异步模板与观测
-  infrastructure/         文件、存储、导出与映射
-  modules/                登录、简历、面试、复盘、知识库和模型配置
+├── common/                模型调用、计量、限流、异步模板与观测
+├── infrastructure/        文件、存储、导出与映射
+└── modules/               登录、简历、面试、复盘、知识库与模型配置
 app/src/main/resources/
-  prompts/                Prompt 模板
-  db/migration/           Flyway 迁移
-frontend/src/             页面、组件、API 客户端和类型
-frontend/e2e/             浏览器回归用例
-evaluation/               脱敏评测参考与模型参数
-scripts/                  发布检查及净化副本导出
+├── prompts/               Prompt 模板
+└── db/migration/          Flyway 迁移
+frontend/
+├── src/                   页面、组件、API 客户端与类型
+└── e2e/                   浏览器回归用例
+assets/readme/             README 封面、技术徽章与架构图
+evaluation/               脱敏评测参考与结果摘要
+scripts/                   发布检查与净化副本导出
 ```
 
-## 上传到自己的 GitHub
+</details>
 
-参阅 [GitHub 上传教程](GITHUB_UPLOAD.md)。推荐先生成不包含 `.env`、日志、构建产物和原始 Git 历史的净化副本，再上传到自己的空仓库。工具不会提交或推送代码。
+<details>
+<summary><strong>发布文件检查</strong></summary>
+
+发布辅助工具仅使用 Python 3.10+ 标准库，在项目根目录执行：
+
+```bash
+python3 -m unittest discover -s scripts -p "test_*.py"
+python3 scripts/prepare_publication.py
+```
+
+上传步骤见 [GitHub 上传教程](GITHUB_UPLOAD.md)。发布工具支持生成不包含 `.env`、日志、构建产物和原始 Git 历史的净化副本，不会自动提交或推送代码。
+
+</details>
 
 ## 开源来源与许可证
 
-基础项目来自 [Snailclimb/interview-guide](https://github.com/Snailclimb/interview-guide)。本仓库保留原 [GNU AGPL v3 许可证](LICENSE)与版权信息，二次开发内容继续按该许可证提供。
+本项目基于 [Snailclimb/interview-guide](https://github.com/Snailclimb/interview-guide) 二次开发，扩展了有界复盘 Agent、用量与配额、中文混合检索、链路追踪、评测门禁和 Markdown 导出。
+
+保留原项目版权与 [GNU AGPL v3 许可证](LICENSE)，二次开发内容继续按该许可证提供。
+
+<br />
+
+<div align="center">
+<sub>InterviewNova · Prepare. Practice. Reflect. Grow.</sub>
+</div>
