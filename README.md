@@ -171,11 +171,3 @@ frontend/e2e/             浏览器回归用例
 evaluation/               脱敏评测参考与模型参数
 scripts/                  发布检查及净化副本导出
 ```
-
-## 上传到自己的 GitHub
-
-参阅 [GitHub 上传教程](GITHUB_UPLOAD.md)。推荐先生成不包含 `.env`、日志、构建产物和原始 Git 历史的净化副本，再上传到自己的空仓库。工具不会提交或推送代码。
-
-## 开源来源与许可证
-
-基础项目来自 [Snailclimb/interview-guide](https://github.com/Snailclimb/interview-guide)。本仓库保留原 [GNU AGPL v3 许可证](LICENSE)与版权信息，二次开发内容继续按该许可证提供。
