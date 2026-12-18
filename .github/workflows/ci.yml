@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publication-checks:
+    name: Publication file checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+      - name: Check files intended for publication
+        run: python3 scripts/prepare_publication.py
+
+  backend:
+    name: Backend tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Run backend tests
+        run: ./gradlew :app:test --no-daemon
+
+  rag-gates:
+    name: Offline RAG gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "15432"
+      POSTGRES_DB: interview_guide_source
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "16379"
+      REDIS_DATABASE: "1"
+      RAG_EVAL_MODEL_OPTIONS_FILE: evaluation/model-options.json
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 25
+        id: java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Run fixed refusal regression and collect evidence
+        run: ./gradlew :app:ragRegressionEvidence --no-daemon
+
+      - name: Validate evaluation configuration offline
+        if: ${{ !cancelled() && steps.java.outcome == 'success' }}
+        run: ./gradlew :app:ragEvalPreflight --no-daemon
+
+      - name: Verify committed baseline integrity
+        if: ${{ !cancelled() && steps.java.outcome == 'success' }}
+        run: >-
+          ./gradlew :app:ragBaselineIntegrity --no-daemon
+          --args='evaluation/baselines/ai-upgrade-baseline.json
+          rag-eval/evaluation-e/gate-policy-v1.json app/build/reports/rag-integrity'
+
+      - name: Upload offline RAG evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rag-gates
+          path: |
+            app/build/reports/rag-regression/
+            app/build/reports/rag-preflight/
+            app/build/reports/rag-integrity/
+            app/build/test-results/ragRefusalRegression/
+
+  frontend:
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run frontend tests
+        run: |
+          pnpm run test:interview-history
+          pnpm run test:question-generation
+          pnpm run test:interview-capacity
+          pnpm run test:interview-entry
+          pnpm run test:batch-upload
+          pnpm run test:voice-url
+
+      - name: Build frontend
+        run: pnpm run build
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test resume and knowledge base batch uploads in browser
+        run: pnpm run test:e2e:batch-upload
+
+      - name: Test voice interview WebSocket connection in browser
+        run: pnpm run test:e2e:voice
+
+      - name: Test AI usage and interview coach in browser
+        run: pnpm exec playwright test e2e/ai-usage.spec.ts e2e/interview-coach.spec.ts e2e/markdown-export.spec.ts

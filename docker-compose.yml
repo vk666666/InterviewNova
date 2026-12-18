@@ -1,0 +1,216 @@
+services:
+  # =========================================
+  # 1. PostgreSQL 数据库服务
+  # -----------------------------------------
+  # 作用：
+  #   - 存储业务数据（用户、简历信息等）
+  #   - 存储向量数据（基于 pgvector 插件），用于 RAG（检索增强生成）知识库检索
+  #
+  # 教程知识点：
+  #   - 选用 pgvector/pgvector 镜像而不是标准的 postgres 镜像，是为了获得向量搜索能力。
+  #   - 向量数据库是 LLM 应用开发中的核心基础设施。
+  # =========================================
+  postgres:
+    # 使用带有 pgvector 插件的 PostgreSQL 16 镜像
+    image: pgvector/pgvector:pg16
+    container_name: interview-postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      POSTGRES_DB: interview_guide
+    volumes:
+      # 数据持久化：确保容器重启或删除后，数据库数据不丢失
+      - postgres_data:/var/lib/postgresql/data
+      # 初始化脚本：容器首次启动时会自动执行 /docker-entrypoint-initdb.d/ 下的 .sql 文件
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    # 健康检查：
+    # 后端服务(app)需要等待数据库完全启动并准备好连接后才能启动。
+    # 这里通过 pg_isready 命令检测数据库状态。
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # =========================================
+  # 2. Redis 缓存与消息队列服务
+  # -----------------------------------------
+  # 作用：
+  #   - 缓存：存储 Session、临时数据，提升系统性能
+  #   - 消息队列：利用 Redis Stream 实现异步任务处理（如简历分析、文档向量化）
+  #
+  # 教程知识点：
+  #   - 在轻量级架构中，Redis Stream 是 Kafka/RabbitMQ 的优秀替代方案，运维成本更低。
+  # =========================================
+  redis:
+    image: redis:7
+    container_name: interview-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # =========================================
+  # 3. RustFS 对象存储服务
+  # -----------------------------------------
+  # 作用：
+  #   - 存储非结构化数据：用户上传的简历(PDF/Word)、头像、知识库文档等
+  #
+  # 教程知识点：
+  #   - RustFS 兼容 AWS S3 协议，这意味着代码中使用 S3 SDK 即可无缝切换到云厂商的对象存储。
+  #   - 端口说明：
+  #     - 9000: API 端口，代码通过此端口上传/下载文件
+  #     - 9001: 控制台端口，浏览器访问此端口管理文件
+  # =========================================
+  rustfs:
+    image: rustfs/rustfs:1.0.0-rc.6
+    container_name: interview-rustfs
+    command: ["/data"]
+    environment:
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      RUSTFS_RPC_SECRET: ${RUSTFS_RPC_SECRET:?Set RUSTFS_RPC_SECRET in .env}
+      RUSTFS_CONSOLE_ENABLE: "true"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - rustfs_data:/data
+    healthcheck:
+      # 存储和 IAM 就绪后再启动后端，避免存储桶初始化时连接失败。
+      test: ["CMD", "/usr/bin/curl", "--fail", "--silent", "http://localhost:9000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+
+  # =========================================
+  # 4. 后端应用服务 (Spring Boot)
+  # -----------------------------------------
+  # 作用：
+  #   - 提供 RESTful API
+  #   - 处理核心业务逻辑（简历分析、模拟面试、RAG）
+  # =========================================
+  jaeger:
+    image: jaegertracing/jaeger:2.13.0
+    container_name: interview-jaeger
+    profiles: ["tracing"]
+    ports:
+      - "127.0.0.1:16686:16686"
+      - "127.0.0.1:4318:4318"
+
+  app:
+    build:
+      context: .
+      dockerfile: app/Dockerfile
+    container_name: interview-app
+    # 依赖管理：确保基础设施准备好后再启动后端
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      rustfs:
+        condition: service_healthy
+    environment:
+      # === 数据库连接 ===
+      # 使用服务名 'postgres' 作为主机名，Docker 内部 DNS 会自动解析
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: interview_guide
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password}
+      
+      # === Redis 连接 ===
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      
+      # === 对象存储配置 ===
+      # 容器间通过服务名访问 RustFS，凭证与 rustfs 服务保持一致。
+      APP_STORAGE_ENDPOINT: http://rustfs:9000
+      APP_STORAGE_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:-rustfsadmin}
+      APP_STORAGE_SECRET_KEY: ${RUSTFS_SECRET_KEY:-rustfsadmin}
+      APP_STORAGE_BUCKET: ${APP_STORAGE_BUCKET:-interview-guide}
+      APP_STORAGE_REGION: ${APP_STORAGE_REGION:-us-east-1}
+      # 后端启动时检查并创建存储桶，不再依赖额外的初始化镜像。
+      APP_STORAGE_AUTO_CREATE_BUCKET: "true"
+      
+      # === AI 模型配置 (必须配置) ===
+      # 这里的变量值来自宿主机的环境变量或 .env 文件
+      AI_BAILIAN_API_KEY: ${AI_BAILIAN_API_KEY:-}
+      APP_AI_DEFAULT_PROVIDER: ${APP_AI_DEFAULT_PROVIDER:-dashscope}
+      AI_MODEL: ${AI_MODEL:-qwen3.8-flash}
+      AI_BAILIAN_BASE_URL: ${AI_BAILIAN_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      AI_EMBEDDING_MODEL: ${AI_EMBEDDING_MODEL:-qwen3.7-text-embedding}
+      PROVIDER_KIMI_MODEL: ${PROVIDER_KIMI_MODEL:-kimi-k3.1-pro}
+      PROVIDER_KIMI_API_KEY: ${PROVIDER_KIMI_API_KEY:-}
+      PROVIDER_DEEPSEEK_MODEL: ${PROVIDER_DEEPSEEK_MODEL:-deepseek-flash}
+      PROVIDER_DEEPSEEK_API_KEY: ${PROVIDER_DEEPSEEK_API_KEY:-}
+      PROVIDER_GLM_MODEL: ${PROVIDER_GLM_MODEL:-glm-5.3}
+      PROVIDER_GLM_API_KEY: ${PROVIDER_GLM_API_KEY:-}
+      PROVIDER_LMSTUDIO_MODEL: ${PROVIDER_LMSTUDIO_MODEL:-qwen/qwen3.5-9b}
+      APP_VOICE_TTS_PROVIDER: ${APP_VOICE_TTS_PROVIDER:-dashscope}
+      APP_VOICE_DEEPSEEK_VOICE: ${APP_VOICE_DEEPSEEK_VOICE:-stella}
+      APP_AI_CONFIG_ENCRYPTION_KEY: ${APP_AI_CONFIG_ENCRYPTION_KEY}
+
+      # === AI 用量与配额（价格表也可由 Spring 标准 JSON 配置提供） ===
+      APP_AI_USAGE_ENABLED: ${APP_AI_USAGE_ENABLED:-true}
+      APP_AI_STREAM_USAGE_ENABLED: ${APP_AI_STREAM_USAGE_ENABLED:-true}
+      APP_AI_QUOTA_ENABLED: ${APP_AI_QUOTA_ENABLED:-true}
+      APP_AI_DAILY_TOKENS_PER_USER: ${APP_AI_DAILY_TOKENS_PER_USER-2000000}
+      APP_AI_DAILY_COST_CNY_PER_USER: ${APP_AI_DAILY_COST_CNY_PER_USER:-}
+      SPRING_APPLICATION_JSON: ${SPRING_APPLICATION_JSON:-}
+      APP_AI_MAX_OUTPUT_TOKENS: ${APP_AI_MAX_OUTPUT_TOKENS:-8192}
+      APP_AI_STRUCTURED_JSON_MODE_ENABLED: ${APP_AI_STRUCTURED_JSON_MODE_ENABLED:-true}
+      APP_AI_STRUCTURED_MAX_OUTPUT_TOKENS: ${APP_AI_STRUCTURED_MAX_OUTPUT_TOKENS:-8192}
+      APP_AI_COACH_MAX_ROUNDS: ${APP_AI_COACH_MAX_ROUNDS:-6}
+      APP_AI_COACH_TIMEOUT: ${APP_AI_COACH_TIMEOUT:-120s}
+      APP_AI_COACH_MAX_TOKENS: ${APP_AI_COACH_MAX_TOKENS:-100000}
+      APP_AI_RAG_HYBRID_ENABLED: ${APP_AI_RAG_HYBRID_ENABLED:-true}
+      APP_AI_RAG_LEXICAL_TOP_K: ${APP_AI_RAG_LEXICAL_TOP_K:-20}
+      APP_AI_RAG_RRF_K: ${APP_AI_RAG_RRF_K:-60}
+      APP_AI_RAG_RERANK_ENABLED: ${APP_AI_RAG_RERANK_ENABLED:-false}
+      APP_AI_RAG_RERANK_CANDIDATES: ${APP_AI_RAG_RERANK_CANDIDATES:-10}
+      APP_AI_RAG_RERANK_TIMEOUT: ${APP_AI_RAG_RERANK_TIMEOUT:-5s}
+
+      # === 登录鉴权配置 ===
+      APP_AUTH_TOKEN_SECRET: ${APP_AUTH_TOKEN_SECRET:-}
+
+      # === 面试参数配置 ===
+      APP_INTERVIEW_FOLLOW_UP_COUNT: ${APP_INTERVIEW_FOLLOW_UP_COUNT:-1}
+      APP_INTERVIEW_EVALUATION_BATCH_SIZE: ${APP_INTERVIEW_EVALUATION_BATCH_SIZE:-8}
+    ports:
+      - "8080:8080"
+
+  # =========================================
+  # 5. 前端应用服务 (React + Nginx)
+  # -----------------------------------------
+  # 作用：
+  #   - 提供用户界面
+  #   - 反向代理 API 请求（通常在 Nginx 配置中处理）
+  # =========================================
+  frontend:
+    build: ./frontend
+    container_name: interview-frontend
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+
+# =========================================
+# 定义 Docker 卷 (Volumes)
+# -----------------------------------------
+# 作用：声明命名卷，用于数据持久化。
+# 即使删除了容器 (docker-compose down)，这些卷中的数据依然存在。
+# =========================================
+volumes:
+  postgres_data:
+  redis_data:
+  rustfs_data:

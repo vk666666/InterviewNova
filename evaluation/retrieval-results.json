@@ -1,0 +1,23 @@
+{
+  "date": "2026-12-17",
+  "samples": 40,
+  "comparison": "CONTROLLED",
+  "rewriteEnabled": false,
+  "generation": "none",
+  "vector": {
+    "evidenceRecall": 0.75,
+    "mrr": 0.5661,
+    "hitKPercent": 78.125
+  },
+  "hybrid": {
+    "evidenceRecall": 0.875,
+    "mrr": 0.6696,
+    "hitKPercent": 90.625
+  },
+  "qualityStatus": "INCOMPLETE",
+  "schemaVersion": "retrieval-development-summary-v1",
+  "publication": {
+    "status": "SANITIZED_METRIC_SUMMARY",
+    "scope": "开发集单轮检索对照；部署元数据未公开，非独立留出集或发布质量通过证明。"
+  }
+}

@@ -1,0 +1,176 @@
+name: Live RAG evaluation
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 2 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  rag-evaluation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: interview_guide_source
+          POSTGRES_USER: postgres
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - "127.0.0.1:15432:5432"
+        options: >-
+          --health-cmd "pg_isready -U postgres -d interview_guide_source"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      redis:
+        image: redis:7
+        ports:
+          - "127.0.0.1:16379:6379"
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_PORT: "15432"
+      POSTGRES_DB: interview_guide_source
+      POSTGRES_USER: postgres
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "16379"
+      REDIS_DATABASE: "1"
+      BASELINE: evaluation/baselines/ai-upgrade-baseline.json
+      POLICY: rag-eval/evaluation-e/gate-policy-v1.json
+      RAG_EVAL_MANIFEST: rag-eval/evaluation-e/splits-v1.json
+      RAG_EVAL_MODEL_OPTIONS_FILE: ${{ github.workspace }}/evaluation/model-options.json
+      RAG_EVAL_RUN_TAG: nightly
+      APP_AI_RAG_REWRITE_ENABLED: "true"
+      APP_AI_RAG_HYBRID_ENABLED: "true"
+      APP_AI_RAG_RERANK_ENABLED: "false"
+      APP_STORAGE_AUTO_CREATE_BUCKET: "false"
+      NIGHTLY_REPORTS: app/build/reports/rag-nightly
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Set up Java 25
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: gradle
+
+      - name: Run fixed refusal regression and collect evidence
+        run: ./gradlew :app:ragRegressionEvidence --no-daemon
+
+      - name: Verify committed baseline integrity
+        run: >-
+          ./gradlew :app:ragBaselineIntegrity --no-daemon
+          --args="$BASELINE $POLICY $NIGHTLY_REPORTS/integrity"
+
+      - name: Inspect baseline and credential availability
+        id: credentials
+        env:
+          RAG_EVAL_CHAT_API_KEY: ${{ secrets.RAG_EVAL_CHAT_API_KEY }}
+          RAG_EVAL_EMBEDDING_API_KEY: ${{ secrets.RAG_EVAL_EMBEDDING_API_KEY }}
+          AI_BAILIAN_API_KEY: ${{ secrets.AI_BAILIAN_API_KEY }}
+          APP_AI_CONFIG_ENCRYPTION_KEY: ${{ secrets.APP_AI_CONFIG_ENCRYPTION_KEY }}
+        run: |
+          ./gradlew :app:ragEvalSourceSeed --no-daemon --args="inspect $BASELINE $NIGHTLY_REPORTS/inspect"
+          report=("$NIGHTLY_REPORTS"/inspect/rag-source-inspect-*.json)
+          [[ ${#report[@]} -eq 1 && -f "${report[0]}" ]]
+          ready=$(jq -er '.ready | if type == "boolean" then tostring else error("Invalid readiness") end' "${report[0]}")
+          echo "ready=$ready" >> "$GITHUB_OUTPUT"
+          if [[ "$ready" == false ]]; then
+            missing=$(jq -r '.missing | join(", ")' "${report[0]}")
+            echo "Live RAG evaluation skipped. Missing prerequisites: $missing" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::Live RAG evaluation skipped. Missing prerequisites: $missing"
+          fi
+
+      - name: Select baseline inputs and validate evaluation configuration
+        if: steps.credentials.outputs.ready == 'true'
+        run: |
+          dataset=$(jq -er '.datasetVersion | select(. == "rag-eval/dataset-v1.jsonl" or . == "rag-eval/dataset-v2.jsonl")' "$BASELINE")
+          split=$(jq -er '.selection.split | select(. == "dev" or . == "holdout" or . == "all")' "$BASELINE")
+          generation=$(jq -er '.selection.generation | select(. == "dataset" or . == "all" or . == "none")' "$BASELINE")
+          export RAG_EVAL_DATASET_FILE="$dataset" RAG_EVAL_SPLIT="$split" RAG_EVAL_GENERATION="$generation"
+          ./gradlew :app:ragEvalPreflight --no-daemon
+          printf 'RAG_EVAL_DATASET_FILE=%s\nRAG_EVAL_SPLIT=%s\nRAG_EVAL_GENERATION=%s\n' \
+            "$dataset" "$split" "$generation" >> "$GITHUB_ENV"
+
+      - name: Prepare and bind code-version changes before the candidate runs
+        if: steps.credentials.outputs.ready == 'true'
+        run: |
+          sha=$(git rev-parse HEAD)
+          dirty=false
+          if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then dirty=true; fi
+          source=$(jq -er '.sourceSha256 | select(test("^[a-f0-9]{64}$"))' app/build/reports/rag-regression/start.json)
+          mkdir -p "$NIGHTLY_REPORTS"
+          jq -e --arg sha "$sha" --argjson dirty "$dirty" --arg source "$source" '
+            .environment as $old
+            | {gitSha: $sha, gitDirty: $dirty, sourceSha256: $source}
+            | to_entries
+            | map(.key as $key
+              | if ($old | has($key) | not) then error("Missing baseline provenance: " + $key) else . end
+              | select($old[$key] != .value)
+              | {key: ("environment." + $key), value: {from: $old[$key], to: .value}})
+            | from_entries
+          ' "$BASELINE" > "$NIGHTLY_REPORTS/changes.json"
+          ./gradlew :app:ragEvalCompare --no-daemon \
+            --args="prepare $BASELINE $NIGHTLY_REPORTS/changes.json $NIGHTLY_REPORTS/experiment"
+          experiment=("$NIGHTLY_REPORTS"/experiment/rag-experiment-*.json)
+          [[ ${#experiment[@]} -eq 1 && -f "${experiment[0]}" ]]
+          echo "RAG_EVAL_EXPERIMENT_FILE=$GITHUB_WORKSPACE/${experiment[0]}" >> "$GITHUB_ENV"
+
+      - name: Seed isolated source database
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          RAG_EVAL_CHAT_API_KEY: ${{ secrets.RAG_EVAL_CHAT_API_KEY }}
+          RAG_EVAL_EMBEDDING_API_KEY: ${{ secrets.RAG_EVAL_EMBEDDING_API_KEY }}
+          AI_BAILIAN_API_KEY: ${{ secrets.AI_BAILIAN_API_KEY }}
+          APP_AI_CONFIG_ENCRYPTION_KEY: ${{ secrets.APP_AI_CONFIG_ENCRYPTION_KEY }}
+        run: ./gradlew :app:ragEvalSourceSeed --no-daemon --args="seed $BASELINE $NIGHTLY_REPORTS/seed"
+
+      - name: Run real model evaluation
+        if: steps.credentials.outputs.ready == 'true'
+        env:
+          RUN_RAG_EVAL: "true"
+          APP_AI_CONFIG_ENCRYPTION_KEY: ${{ secrets.APP_AI_CONFIG_ENCRYPTION_KEY }}
+        run: ./gradlew :app:ragEvaluation --no-daemon
+
+      - name: Require controlled comparison and check diagnostic gate
+        if: steps.credentials.outputs.ready == 'true'
+        run: |
+          shopt -s extglob
+          candidate=(app/build/reports/rag-eval/rag-eval-nightly-+([0-9]).json)
+          evidence=(app/build/reports/rag-regression/rag-regression-evidence-*.json)
+          [[ ${#candidate[@]} -eq 1 && -f "${candidate[0]}" ]]
+          [[ ${#evidence[@]} -eq 1 && -f "${evidence[0]}" ]]
+          ./gradlew :app:ragEvalCompare --no-daemon \
+            --args="$BASELINE ${candidate[0]} $NIGHTLY_REPORTS/comparison \"$RAG_EVAL_EXPERIMENT_FILE\""
+          comparison=("$NIGHTLY_REPORTS"/comparison/rag-comparison-*.json)
+          [[ ${#comparison[@]} -eq 1 && -f "${comparison[0]}" ]]
+          jq -e '.comparisonStatus == "CONTROLLED"' "${comparison[0]}" > /dev/null
+          ./gradlew :app:ragQualityGate --no-daemon \
+            --args="diagnostic ${candidate[0]} $BASELINE $RAG_EVAL_DATASET_FILE $RAG_EVAL_MANIFEST ${evidence[0]} $POLICY $NIGHTLY_REPORTS/gate \"$RAG_EVAL_EXPERIMENT_FILE\""
+          gate=("$NIGHTLY_REPORTS"/gate/rag-gate-*.json)
+          [[ ${#gate[@]} -eq 1 && -f "${gate[0]}" ]]
+          ./gradlew :app:ragCiGateCheck --no-daemon --args="${gate[0]}"
+
+      - name: Upload live RAG evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rag-eval-nightly
+          path: |
+            app/build/reports/rag-nightly/
+            app/build/reports/rag-regression/
+            app/build/reports/rag-preflight/
+            app/build/reports/rag-eval/
+            app/build/test-results/ragRefusalRegression/
+            app/build/test-results/ragEvaluation/

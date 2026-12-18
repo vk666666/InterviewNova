@@ -1,0 +1,13 @@
+#
+# https://help.github.com/articles/dealing-with-line-endings/
+#
+# Linux start script should use lf
+/gradlew        text eol=lf
+
+# These are Windows script files and should use crlf
+*.bat           text eol=crlf
+
+# RAG 评测 fixture 参与内容哈希校验，必须保持 LF；
+# 否则 Windows 检出转成 CRLF 后哈希与基线不符，评测用例会整体失败。
+app/src/test/resources/rag-eval/** text eol=lf
+

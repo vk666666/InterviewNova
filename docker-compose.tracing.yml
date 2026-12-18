@@ -1,0 +1,7 @@
+# 启用导出：docker compose -f docker-compose.yml -f docker-compose.tracing.yml --profile tracing up -d app frontend jaeger
+# 默认 compose 不声明 endpoint；空 endpoint 在 Boot 4.1 会触发错误的导出器初始化。
+services:
+  app:
+    environment:
+      MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: http://jaeger:4318/v1/traces
+      MANAGEMENT_TRACING_SAMPLING_PROBABILITY: "1.0"
