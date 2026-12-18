@@ -181,26 +181,6 @@ docker compose -f docker-compose.yml --profile tracing stop
 
 </details>
 
-## 评测数据
-
-在固定的 **40 样本开发集**上，关闭 Query 改写和生成，仅变更混合检索开关，得到以下检索对照：
-
-| 指标 | 纯向量检索 | 混合检索 | 变化 |
-| --- | ---: | ---: | ---: |
-| **Hit@K** | 78.125% | **90.625%** | +12.5 个百分点 |
-| **EvidenceRecall@K** | 0.750 | **0.875** | +0.125 |
-| **MRR** | 0.5661 | **0.6696** | 约 +18.3% |
-
-这是开发集单轮观察，不代表独立留出集质量或生产性能。当前默认开启混合检索，Rerank 保持关闭。[查看机器可读结果](evaluation/retrieval-results.json)。
-
-<details>
-<summary><strong>评测范围与公开基线说明</strong></summary>
-
-发布版基线已移除服务部署元数据，标记为 `REDACTED_REFERENCE`。它支持评测资源完整性检查，不能用于受控比较、配置 Provider 或证明发布质量通过。
-
-人工标签与独立 holdout 仍待完成。真实评测需使用自己的模型配置重新生成完整的公开基线，具体步骤见 [评测说明](evaluation/README.md)。
-
-</details>
 
 ## 开发指南
 
@@ -253,25 +233,6 @@ scripts/                   发布检查与净化副本导出
 
 </details>
 
-<details>
-<summary><strong>发布文件检查</strong></summary>
-
-发布辅助工具仅使用 Python 3.10+ 标准库，在项目根目录执行：
-
-```bash
-python3 -m unittest discover -s scripts -p "test_*.py"
-python3 scripts/prepare_publication.py
-```
-
-上传步骤见 [GitHub 上传教程](GITHUB_UPLOAD.md)。发布工具支持生成不包含 `.env`、日志、构建产物和原始 Git 历史的净化副本，不会自动提交或推送代码。
-
-</details>
-
-## 开源来源与许可证
-
-本项目基于 [Snailclimb/interview-guide](https://github.com/Snailclimb/interview-guide) 二次开发，扩展了有界复盘 Agent、用量与配额、中文混合检索、链路追踪、评测门禁和 Markdown 导出。
-
-保留原项目版权与 [GNU AGPL v3 许可证](LICENSE)，二次开发内容继续按该许可证提供。
 
 <br />
 
